@@ -5,6 +5,7 @@ import { useLanguage } from "@/hooks/useLanguage";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { computeQuestionStats } from "@/lib/omr/questionStats";
 import { X, Loader2, BarChart3, Download, TrendingUp, TrendingDown, Users } from "lucide-react";
 
 interface Props {
@@ -37,20 +38,10 @@ export default function OmrStatsDialog({ exam, open, onClose }: Props) {
     const min = Math.min(...scores);
     const passCount = latest.filter((s) => s.score >= exam.maxScore / 2).length;
 
-    // per-question wrong/blank rates vs the answer key
-    const qStats = Array.from({ length: exam.questionCount }, (_, qi) => {
-      let wrong = 0, blank = 0, correct = 0;
-      for (const s of latest) {
-        const a = s.answers[qi];
-        if (a === undefined) continue;
-        if (exam.answerKey[qi] >= 0 && a === exam.answerKey[qi]) correct++;
-        else if (a === -1) blank++;
-        else wrong++;
-      }
-      const total = correct + wrong + blank;
-      return { qi, correct, wrong, blank, wrongRate: total ? (wrong + blank) / total : 0 };
-    });
-    const hardest = [...qStats].sort((a, b) => b.wrongRate - a.wrongRate).slice(0, 5).filter((q) => q.wrongRate > 0);
+    // per-question correct / wrong / blank counts vs the answer key
+    const qStats = computeQuestionStats(exam.answerKey, exam.questionCount, latest.map((s) => s.answers))
+      .map((q) => ({ ...q, wrongRate: q.total ? (q.wrong + q.blank) / q.total : 0 }));
+    const hardest = [...qStats].filter((q) => q.hasKey).sort((a, b) => b.wrongRate - a.wrongRate).slice(0, 5).filter((q) => q.wrongRate > 0);
 
     return { avg, max, min, passCount, count: latest.length, qStats, hardest };
   }, [latest, exam]);
@@ -69,6 +60,18 @@ export default function OmrStatsDialog({ exam, open, onClose }: Props) {
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "النتائج");
+    if (stats) {
+      const qRows = stats.qStats.map((q) => ({
+        "السؤال": q.qi + 1,
+        "الإجابة الصحيحة": q.hasKey ? choiceLabelsFor(exam, q.qi)[exam.answerKey[q.qi]] : "بلا مفتاح",
+        "أجابوا صح": q.correct,
+        "أخطؤوا": q.wrong,
+        "تركوه": q.blank,
+        "عدد الطلاب": q.total,
+        "نسبة الصح %": q.hasKey && q.total ? Math.round(q.correctRate * 100) : "",
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(qRows), "تحليل الأسئلة");
+    }
     XLSX.writeFile(wb, `${exam.title}_نتائج_المسح.xlsx`);
     toast.success(ar ? "تم تصدير النتائج" : "Exported");
   };
@@ -169,6 +172,41 @@ export default function OmrStatsDialog({ exam, open, onClose }: Props) {
                 </p>
               </div>
             )}
+
+            {/* every question: how many answered it correctly */}
+            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <p className="mb-3 text-xs font-bold text-muted-foreground">
+                {ar ? "الإجابات الصحيحة لكل سؤال" : "Correct answers per question"}
+              </p>
+              <div className="space-y-2">
+                {stats.qStats.map((q) => (
+                  <div key={q.qi} className="flex items-center gap-3">
+                    <span className="w-8 shrink-0 text-center text-sm font-extrabold text-foreground">{q.qi + 1}</span>
+                    {q.hasKey ? (
+                      <>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={cn(
+                              "h-full rounded-full",
+                              q.correctRate >= 0.7 ? "bg-success" : q.correctRate >= 0.4 ? "bg-amber-500" : "bg-destructive",
+                            )}
+                            style={{ width: `${q.correctRate * 100}%` }}
+                          />
+                        </div>
+                        <span className="w-24 shrink-0 text-end text-[11px] font-semibold text-foreground">
+                          <b className="text-success">{q.correct}</b> {ar ? "من" : "of"} {q.total}
+                          <span className="text-muted-foreground"> · {Math.round(q.correctRate * 100)}%</span>
+                        </span>
+                      </>
+                    ) : (
+                      <span className="flex-1 text-[11px] text-muted-foreground">
+                        {ar ? "لا توجد إجابة صحيحة محددة لهذا السؤال" : "No answer key set"}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
 
             {/* export */}
             <button
