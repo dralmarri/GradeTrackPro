@@ -1,6 +1,6 @@
 # GradeTrackPro — الحالة الحالية
 
-آخر تحديث: 2026-12-03 · الإصدار في الكود: **2.1.6**
+آخر تحديث: 2026-12-05 · الإصدار في الكود: **2.1.6**
 
 ## 1. نظرة عامة
 نظام إدارة درجات وحضور لأساتذة الهيئة العامة للتعليم التطبيقي (عربي RTL أولاً).
@@ -22,7 +22,7 @@
 |---|---|
 | المقررات والطلبة (استيراد Excel/PDF، منع التكرار) | `CourseManager.tsx`, `lib/excel.ts` |
 | الحضور (يدوي فقط: حاضر/غائب/معتذر) | `AttendancePerLecture.tsx` |
-| بنوك الأسئلة (مستقلة عن المقرر، ربط اختياري، تصدير Word) | `QuestionBankPage.tsx`, `useQuestionBanks.ts` |
+| بنوك الأسئلة (مستقلة عن المقرر، ربط اختياري، تصدير Word، ترتيب يدوي بالسحب داخل نفس الفصل والنوع) | `QuestionBankPage.tsx`, `SortableQuestionGroup.tsx`, `useQuestionBank.ts`, `useQuestionBanks.ts` |
 | توليد الاختبارات (نماذج أ/ب/ج، توزيع درجات MCQ:TF = 2:1، معاينة وتعديل الدرجات قبل الطباعة) | `GenerateExamPanel.tsx`, `ExamPointsEditDialog.tsx` |
 | الطباعة (معاينة داخل التطبيق قبل الطباعة) | `lib/printHtml.ts`, `lib/omr/sheet.ts`, `lib/omr/questionPaper.ts` |
 | التصحيح الآلي OMR | `lib/omr/scan.ts`, `OmrScanDialog.tsx` |
@@ -41,11 +41,11 @@
 
 ## 5. قاعدة البيانات (Supabase)
 - **الجداول الأساسية:** `courses`، `students`، `question_banks`، `omr_questions`، `omr_exams` (`question_paper` jsonb)، `omr_scans`.
-- **الترحيلات الأخيرة:** `20261004000000_omr_exam_question_paper.sql`، `20261009000000_omr_scans_update_policy.sql` (سياسة UPDATE على `omr_scans`، مطلوبة لتعديل الأرشيف).
+- **الترحيلات الأخيرة:** `20261004000000_omr_exam_question_paper.sql`، `20261009000000_omr_scans_update_policy.sql` (سياسة UPDATE على `omr_scans`، مطلوبة لتعديل الأرشيف)، `20261205000000_omr_questions_position.sql` (عمود `position` ودالة `reorder_omr_questions` لترتيب أسئلة البنك).
 - `courses.bank_id` و`omr_questions.bank_id`: `ON DELETE SET NULL`، فالبنوك لا تُحذف بحذف مقرر.
 
 ## 6. العمل المعلّق
-- **على فرع التطوير، بانتظار «ادفع»:** فتح الورقة الكاملة تلقائياً بعد كل مسح مع زر «رصد الدرجة» داخلها (commit `15b8879`).
+- **على فرع التطوير، بانتظار «ادفع»:** فتح الورقة الكاملة تلقائياً بعد كل مسح مع زر «رصد الدرجة» داخلها (commit `15b8879`)، وإعادة ترتيب أسئلة البنك بالضغط المطوّل والسحب (يحتاج تشغيل SQL الترحيل `20261205000000` في Supabase).
 - **رفع 2.1.6 على App Store وGoogle Play** (versionCode 8)، ونص «ما الجديد» جاهز في المحادثة.
 - **مراجعة أوراق مُسحت قبل إصلاحات OMR** (مثل عائشة القحص: السؤالان 4 و5) وتعديلها من صفحة النتائج.
 - **مجموعة نماذج مكررة** لـ«الاختبار الفصلي الثاني»: تُحذف الدفعة غير المطبوعة.

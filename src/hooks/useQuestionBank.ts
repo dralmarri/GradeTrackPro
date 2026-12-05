@@ -31,10 +31,20 @@ export function useQuestionBank(bankId: string | null) {
 
   const fetchQuestions = useCallback(async () => {
     if (!user || !bankId) { setQuestions([]); setLoading(false); return; }
-    const { data, error } = await db
+    // manual order first (position, set by drag-to-reorder), then the
+    // order questions were added. An older database without the position
+    // column yet falls back to created_at only.
+    let { data, error } = await db
       .from("omr_questions").select("*")
       .eq("bank_id", bankId)
+      .order("position", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true });
+    if (error && /position/.test(error.message || "")) {
+      ({ data, error } = await db
+        .from("omr_questions").select("*")
+        .eq("bank_id", bankId)
+        .order("created_at", { ascending: true }));
+    }
     if (error) {
       console.error("Error fetching questions:", error);
       const { toast } = await import("sonner");
@@ -147,5 +157,41 @@ export function useQuestionBank(bankId: string | null) {
     return true;
   }, [fetchQuestions]);
 
-  return { questions, loading, addQuestion, addQuestions, updateQuestion, deleteQuestion, deleteQuestions, refetch: fetchQuestions };
+  // Save a new manual order (all of the bank's question ids, top to bottom).
+  // The list updates at once; on failure it reloads the saved order.
+  const reorderQuestions = useCallback(async (orderedIds: string[]): Promise<boolean> => {
+    if (!user || !bankId || !orderedIds.length) return false;
+    setQuestions((prev) => {
+      const byId = new Map(prev.map((q) => [q.id, q]));
+      const next = orderedIds.map((id) => byId.get(id)).filter(Boolean) as BankQuestion[];
+      // keep anything not in orderedIds (shouldn't happen) at the end
+      return next.length === prev.length ? next : [...next, ...prev.filter((q) => !orderedIds.includes(q.id))];
+    });
+    let { error } = await db.rpc("reorder_omr_questions", { p_ids: orderedIds });
+    if (error && !/position/.test(error.message || "")) {
+      // function not installed yet but the column may be: save row by row
+      const results = [];
+      for (let k = 0; k < orderedIds.length; k += 20) {
+        const chunk = orderedIds.slice(k, k + 20);
+        results.push(...await Promise.all(chunk.map((id, j) =>
+          db.from("omr_questions").update({ position: k + j }).eq("id", id))));
+      }
+      error = results.find((r: any) => r.error)?.error || null;
+    }
+    if (error) {
+      console.error("Error reordering questions:", error);
+      const { toast } = await import("sonner");
+      toast.error(
+        /position/.test(error.message || "")
+          ? "لم يُحفظ الترتيب: قاعدة البيانات تحتاج تحديثاً (عمود الترتيب غير موجود)"
+          : `لم يُحفظ الترتيب: ${error.message || "خطأ غير معروف"}`,
+        { duration: 9000 },
+      );
+      await fetchQuestions();
+      return false;
+    }
+    return true;
+  }, [user, bankId, fetchQuestions]);
+
+  return { questions, loading, addQuestion, addQuestions, updateQuestion, deleteQuestion, deleteQuestions, reorderQuestions, refetch: fetchQuestions };
 }
