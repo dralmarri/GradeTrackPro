@@ -53,5 +53,7 @@
 
 ## 7. ملاحظات تشغيلية للآيفون
 - قبل `git pull` قد يلزم: `git checkout -- package-lock.json resources/splash*.png "ios/App/App/Assets.xcassets/Splash.imageset/*"`.
-- مجلدا `ios/` و`android/` محليان فقط، وليسا في git.
+- مجلدا `ios/` و`android/` محليان فقط، وليسا في git (لذلك تُطبَّق تعديلات iOS بسكربت).
 - إذا لم يظهر التحديث على الجهاز: احذف التطبيق من الجهاز، ثم Clean Build Folder.
+- **Xcode 27 / iOS 27 SDK:** يلزم نظام المشاهد (UIScene) وإلا يتوقف التطبيق عند التشغيل. Capacitor مرفوع إلى 8.6، و`npm run ios:latest` (و`ios:sync`) يشغّل بعد المزامنة `scripts/ios-uiscene.mjs` الذي يضيف `SceneDelegate` داخل `AppDelegate.swift` و`UIApplicationSceneManifest` في `Info.plist` (مرة واحدة، ولا يكرر).
+- عند إضافة مكتبات جديدة: شغّل `npm install` قبل `npm run ios:latest`.
