@@ -17,7 +17,7 @@ import {
 import { exportQuestionBankToWord } from "@/lib/exportQuestionBankWord";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { SortableQuestionGroup, SortableQuestion } from "@/components/SortableQuestionGroup";
-import { mergeGroupOrder } from "@/lib/reorder";
+import { mergeGroupOrder, displayNumbers } from "@/lib/reorder";
 
 // This is the single place questions are browsed AND selected for exam
 // generation — the same checkboxes used to pick questions to delete also
@@ -181,6 +181,8 @@ export default function QuestionBankPage({
     () => Array.from(new Set(questions.map((q) => q.topic).filter(Boolean))) as string[],
     [questions],
   );
+  // on-screen numbers: 1..N top to bottom, following the grouped display
+  const questionNumbers = useMemo(() => displayNumbers(questions), [questions]);
   const chapters = useMemo(
     () => Array.from(new Set(questions.map((q) => q.chapter).filter(Boolean))) as string[],
     [questions],
@@ -1018,8 +1020,7 @@ export default function QuestionBankPage({
                         </p>,
                         <SortableQuestionGroup key={"g" + ch + key} ids={group.map((q) => q.id)} onReorder={handleGroupReorder}>
                         {group.map((q) => {
-                          const i = questions.indexOf(q);
-                          const selected = selectedIds.has(q.id);
+                                                    const selected = selectedIds.has(q.id);
                           if (editingId === q.id) {
                             return (
                               <SortableQuestion key={q.id} id={q.id} disabled>
@@ -1157,7 +1158,7 @@ export default function QuestionBankPage({
                                 })}
                                 className="mt-1 h-4 w-4 shrink-0 accent-primary"
                               />
-                              <span className="mt-0.5 w-6 shrink-0 text-center text-xs font-bold text-muted-foreground">{i + 1}</span>
+                              <span className="mt-0.5 w-6 shrink-0 text-center text-xs font-bold text-muted-foreground">{questionNumbers.get(q.id)}</span>
                               <div className="min-w-0 flex-1">
                                 <p className="text-sm font-semibold text-foreground">{q.text}</p>
                                 <p className="mt-0.5 text-xs text-muted-foreground">
