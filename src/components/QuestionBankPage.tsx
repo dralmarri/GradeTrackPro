@@ -12,9 +12,12 @@ import { cn } from "@/lib/utils";
 import { useRef } from "react";
 import {
   Plus, Trash2, Loader2, Library, ChevronDown, Upload, Download, ClipboardPaste, Pencil, X, Check, FileDown,
+  GripVertical,
 } from "lucide-react";
 import { exportQuestionBankToWord } from "@/lib/exportQuestionBankWord";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { SortableQuestionGroup, SortableQuestion } from "@/components/SortableQuestionGroup";
+import { mergeGroupOrder, displayNumbers } from "@/lib/reorder";
 
 // This is the single place questions are browsed AND selected for exam
 // generation — the same checkboxes used to pick questions to delete also
@@ -53,7 +56,12 @@ export default function QuestionBankPage({
   const [viewingBankId, setViewingBankId] = useState<string | null>(bankId);
   useEffect(() => { setViewingBankId(bankId); }, [bankId]);
   const bankName = banks.find((b) => b.id === viewingBankId)?.name;
-  const { questions, loading, addQuestion, addQuestions, updateQuestion, deleteQuestion, deleteQuestions } = useQuestionBank(viewingBankId);
+  const { questions, loading, addQuestion, addQuestions, updateQuestion, deleteQuestion, deleteQuestions, reorderQuestions } = useQuestionBank(viewingBankId);
+  // a group (same chapter + type) was reordered by dragging: put its
+  // questions back into the same slots of the full list, in the new order.
+  const handleGroupReorder = (groupIds: string[]) => {
+    reorderQuestions(mergeGroupOrder(questions.map((q) => q.id), groupIds));
+  };
   const [showBank, setShowBank] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -173,6 +181,8 @@ export default function QuestionBankPage({
     () => Array.from(new Set(questions.map((q) => q.topic).filter(Boolean))) as string[],
     [questions],
   );
+  // on-screen numbers: 1..N top to bottom, following the grouped display
+  const questionNumbers = useMemo(() => displayNumbers(questions), [questions]);
   const chapters = useMemo(
     () => Array.from(new Set(questions.map((q) => q.chapter).filter(Boolean))) as string[],
     [questions],
@@ -966,6 +976,11 @@ export default function QuestionBankPage({
                     {ar ? `حذف المحدد (${selectedIds.size})` : `Delete selected (${selectedIds.size})`}
                   </button>
                 </div>
+                <p className="px-1 text-[11px] text-muted-foreground">
+                  {ar
+                    ? "لتغيير ترتيب سؤال: اضغط عليه مطولاً ثم اسحبه للأعلى أو الأسفل وأفلته (داخل نفس الفصل والنوع)."
+                    : "To reorder: press and hold a question, drag it up or down, then let go (within the same chapter and type)."}
+                </p>
                 {Array.from(new Set(questions.map((q) => q.chapter || ""))).flatMap((ch) => {
                   const items = questions.filter((q) => (q.chapter || "") === ch);
                   // within each chapter, group further by question type so
@@ -1003,12 +1018,13 @@ export default function QuestionBankPage({
                         <p key={"t" + ch + key} className="ps-1 pt-1 text-[11px] font-bold text-muted-foreground">
                           {label} <span className="text-muted-foreground/70">({group.length})</span>
                         </p>,
-                        ...group.map((q) => {
-                          const i = questions.indexOf(q);
-                          const selected = selectedIds.has(q.id);
+                        <SortableQuestionGroup key={"g" + ch + key} ids={group.map((q) => q.id)} onReorder={handleGroupReorder}>
+                        {group.map((q) => {
+                                                    const selected = selectedIds.has(q.id);
                           if (editingId === q.id) {
                             return (
-                              <div key={q.id} className="space-y-2 rounded-xl border border-primary/40 bg-primary/5 p-3">
+                              <SortableQuestion key={q.id} id={q.id} disabled>
+                              <div className="space-y-2 rounded-xl border border-primary/40 bg-primary/5 p-3">
                                 <textarea
                                   value={eText}
                                   onChange={(e) => setEText(e.target.value)}
@@ -1118,10 +1134,20 @@ export default function QuestionBankPage({
                                   </button>
                                 </div>
                               </div>
+                              </SortableQuestion>
                             );
                           }
                           return (
-                            <div key={q.id} className={cn("flex items-start gap-2 rounded-xl px-3 py-2", selected ? "bg-primary/5 ring-1 ring-primary/30" : "bg-muted/40")}>
+                            <SortableQuestion key={q.id} id={q.id} disabled={editingId !== null}>
+                            <div className={cn("flex items-start gap-2 rounded-xl px-3 py-2", selected ? "bg-primary/5 ring-1 ring-primary/30" : "bg-muted/40")}>
+                              {editingId === null && (
+                                <span
+                                  title={ar ? "اضغط مطولاً ثم اسحب لتغيير الترتيب" : "Hold, then drag to reorder"}
+                                  className="mt-0.5 shrink-0 cursor-grab text-muted-foreground/60 active:cursor-grabbing"
+                                >
+                                  <GripVertical size={16} />
+                                </span>
+                              )}
                               <input
                                 type="checkbox"
                                 checked={selected}
@@ -1132,7 +1158,7 @@ export default function QuestionBankPage({
                                 })}
                                 className="mt-1 h-4 w-4 shrink-0 accent-primary"
                               />
-                              <span className="mt-0.5 w-6 shrink-0 text-center text-xs font-bold text-muted-foreground">{i + 1}</span>
+                              <span className="mt-0.5 w-6 shrink-0 text-center text-xs font-bold text-muted-foreground">{questionNumbers.get(q.id)}</span>
                               <div className="min-w-0 flex-1">
                                 <p className="text-sm font-semibold text-foreground">{q.text}</p>
                                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -1175,8 +1201,10 @@ export default function QuestionBankPage({
                                 <Trash2 size={14} />
                               </button>
                             </div>
+                            </SortableQuestion>
                           );
-                        }),
+                        })}
+                        </SortableQuestionGroup>,
                       ];
                     }),
                   ];
